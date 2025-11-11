@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT Monitoring Dashboard - ESP32</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            text-align: center;
+            color: white;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 0.9em;
+            font-weight: bold;
+            margin-top: 10px;
+        }
+
+        .status-connected {
+            background-color: #10b981;
+            color: white;
+        }
+
+        .status-disconnected {
+            background-color: #ef4444;
+            color: white;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            transition: transform 0.3s ease;
+        }
+
+        .card:hover {
+            transform: translateY(-5px);
+        }
+
+        .card-title {
+            font-size: 0.9em;
+            color: #6b7280;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 10px;
+        }
+
+        .card-value {
+            font-size: 2.5em;
+            font-weight: bold;
+            color: #1f2937;
+            margin-bottom: 5px;
+        }
+
+        .card-unit {
+            font-size: 1em;
+            color: #9ca3af;
+        }
+
+        .card-icon {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .card.temperature .card-icon { color: #ef4444; }
+        .card.humidity .card-icon { color: #3b82f6; }
+        .card.light .card-icon { color: #f59e0b; }
+        .card.relay .card-icon { color: #10b981; }
+
+        .control-panel {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            margin-bottom: 30px;
+        }
+
+        .control-panel h2 {
+            margin-bottom: 20px;
+            color: #1f2937;
+        }
+
+        .button-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            flex: 1;
+            min-width: 100px;
+            padding: 15px 25px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+        }
+
+        button:hover {
+            transform: scale(1.05);
+        }
+
+        .btn-on {
+            background-color: #10b981;
+            color: white;
+        }
+
+        .btn-on:hover {
+            background-color: #059669;
+        }
+
+        .btn-off {
+            background-color: #ef4444;
+            color: white;
+        }
+
+        .btn-off:hover {
+            background-color: #dc2626;
+        }
+
+        .btn-auto {
+            background-color: #3b82f6;
+            color: white;
+        }
+
+        .btn-auto:hover {
+            background-color: #2563eb;
+        }
+
+        .history-panel {
+            background: white;
+            border-radius: 15px;
+            padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+
+        .history-panel h2 {
+            margin-bottom: 20px;
+            color: #1f2937;
+        }
+
+        .history-table {
+            width: 100%;
+            border-collapse: collapse;
+            overflow-x: auto;
+        }
+
+        .history-table th,
+        .history-table td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e5e7eb;
+        }
+
+        .history-table th {
+            background-color: #f3f4f6;
+            font-weight: bold;
+            color: #374151;
+        }
+
+        .history-table tr:hover {
+            background-color: #f9fafb;
+        }
+
+        .relay-on {
+            color: #10b981;
+            font-weight: bold;
+        }
+
+        .relay-off {
+            color: #ef4444;
+            font-weight: bold;
+        }
+
+        .timestamp {
+            font-size: 0.85em;
+            color: #6b7280;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: white;
+            font-size: 1.2em;
+        }
+
+        .error {
+            background-color: #fee2e2;
+            border: 1px solid #ef4444;
+            color: #991b1b;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+        
+        @keyframes slideOut {
+            from {
+                transform: translateX(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+        }
+        
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 1.8em;
+            }
+            
+            .dashboard {
+                grid-template-columns: 1fr;
+            }
+            
+            .button-group {
+                flex-direction: column;
+            }
+            
+            button {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🌡️ IoT Monitoring Dashboard</h1>
+            <p>ESP32 Sensor & Relay Control</p>
+            <div id="connectionStatus" class="status-badge status-disconnected">
+                ⚠️ Menunggu Data...
+            </div>
+        </div>
+
+        <div id="errorMessage" class="error" style="display: none;"></div>
+
+        <div class="dashboard">
+            <div class="card temperature">
+                <div class="card-icon">🌡️</div>
+                <div class="card-title">Suhu</div>
+                <div class="card-value" id="temperature">--</div>
+                <div class="card-unit">°C</div>
+            </div>
+
+            <div class="card humidity">
+                <div class="card-icon">💧</div>
+                <div class="card-title">Kelembaban</div>
+                <div class="card-value" id="humidity">--</div>
+                <div class="card-unit">%</div>
+            </div>
+
+            <div class="card light">
+                <div class="card-icon">💡</div>
+                <div class="card-title">Cahaya (LDR)</div>
+                <div class="card-value" id="lux">--</div>
+                <div class="card-unit">lux</div>
+            </div>
+
+            <div class="card relay">
+                <div class="card-icon">⚡</div>
+                <div class="card-title">Status Relay</div>
+                <div class="card-value" id="relayState">--</div>
+                <div class="card-unit" id="deviceId">Device ID: --</div>
+            </div>
+        </div>
+
+        <div class="control-panel">
+            <h2>🎛️ Kontrol Relay</h2>
+            <div class="button-group">
+                <button class="btn-on" onclick="sendCommand('on')">
+                    🟢 NYALAKAN
+                </button>
+                <button class="btn-off" onclick="sendCommand('off')">
+                    🔴 MATIKAN
+                </button>
+                <button class="btn-auto" onclick="sendCommand('auto')">
+                    🤖 MODE AUTO
+                </button>
+            </div>
+        </div>
+
+        <div class="history-panel">
+            <h2>📊 Riwayat Data (10 Terakhir)</h2>
+            <div style="overflow-x: auto;">
+                <table class="history-table">
+                    <thead>
+                        <tr>
+                            <th>Waktu</th>
+                            <th>Suhu (°C)</th>
+                            <th>Humidity (%)</th>
+                            <th>Lux</th>
+                            <th>Relay</th>
+                        </tr>
+                    </thead>
+                    <tbody id="historyTableBody">
+                        <tr>
+                            <td colspan="5" style="text-align: center;">Memuat data...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE_URL = window.location.origin;
+        let updateInterval;
+
+        // Fungsi untuk mengambil data sensor terbaru
+        async function fetchLatestData() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/sensor/latest`);
+                const result = await response.json();
+
+                if (result.success && result.data) {
+                    const data = result.data;
+                    
+                    // Update tampilan kartu (konversi ke number jika string)
+                    document.getElementById('temperature').textContent = 
+                        data.suhu !== null ? parseFloat(data.suhu).toFixed(1) : '--';
+                    document.getElementById('humidity').textContent = 
+                        data.humidity !== null ? parseFloat(data.humidity).toFixed(1) : '--';
+                    document.getElementById('lux').textContent = 
+                        data.lux !== null ? parseInt(data.lux) : '--';
+                    
+                    // Update status relay (dari database: 'true'/'false' string)
+                    const relayStateEl = document.getElementById('relayState');
+                    const relayValue = data.relay || data.relay_state;
+                    
+                    if (relayValue === 'true' || relayValue === true) {
+                        relayStateEl.textContent = 'ON';
+                        relayStateEl.className = 'card-value relay-on';
+                    } else {
+                        relayStateEl.textContent = 'OFF';
+                        relayStateEl.className = 'card-value relay-off';
+                    }
+                    
+                    // Update device ID
+                    document.getElementById('deviceId').textContent = 
+                        `Device ID: ${data.device_id || '--'}`;
+                    
+                    // Update status koneksi
+                    const statusEl = document.getElementById('connectionStatus');
+                    statusEl.textContent = '✅ Terhubung';
+                    statusEl.className = 'status-badge status-connected';
+                    
+                    // Sembunyikan error message
+                    document.getElementById('errorMessage').style.display = 'none';
+                } else {
+                    throw new Error(result.message || 'Data tidak tersedia');
+                }
+            } catch (error) {
+                console.error('Error fetching latest data:', error);
+                showError('Gagal mengambil data: ' + error.message);
+                
+                // Update status koneksi
+                const statusEl = document.getElementById('connectionStatus');
+                statusEl.textContent = '⚠️ Tidak Terhubung';
+                statusEl.className = 'status-badge status-disconnected';
+            }
+        }
+
+        // Fungsi untuk mengambil riwayat data
+        async function fetchHistory() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/api/sensor/history?limit=10`);
+                const result = await response.json();
+
+                if (result.success && result.data) {
+                    const tbody = document.getElementById('historyTableBody');
+                    tbody.innerHTML = '';
+                    
+                    if (result.data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center;">Belum ada data</td></tr>';
+                        return;
+                    }
+                    
+                    result.data.forEach(item => {
+                        const row = document.createElement('tr');
+                        
+                        const time = new Date(item.timestamp).toLocaleString('id-ID');
+                        
+                        // Cek relay dari database (string 'true'/'false') atau dari realtime (boolean)
+                        const relayValue = item.relay || item.relay_state;
+                        const relayText = (relayValue === 'true' || relayValue === true) ? 'ON' : 'OFF';
+                        const relayClass = relayText === 'ON' ? 'relay-on' : 'relay-off';
+                        
+                        row.innerHTML = `
+                            <td class="timestamp">${time}</td>
+                            <td>${item.suhu !== null ? parseFloat(item.suhu).toFixed(1) : '--'}</td>
+                            <td>${item.humidity !== null ? parseFloat(item.humidity).toFixed(1) : '--'}</td>
+                            <td>${item.lux !== null ? parseInt(item.lux) : '--'}</td>
+                            <td class="${relayClass}">${relayText}</td>
+                        `;
+                        
+                        tbody.appendChild(row);
+                    });
+                }
+            } catch (error) {
+                console.error('Error fetching history:', error);
+            }
+        }
+
+        // Fungsi untuk mengirim perintah relay
+        async function sendCommand(command) {
+            try {
+                // Disable semua tombol saat proses
+                const buttons = document.querySelectorAll('.button-group button');
+                buttons.forEach(btn => {
+                    btn.disabled = true;
+                    btn.style.opacity = '0.6';
+                    btn.style.cursor = 'wait';
+                });
+                
+                // Update tampilan relay langsung (optimistic update)
+                const relayStateEl = document.getElementById('relayState');
+                if (command === 'on') {
+                    relayStateEl.textContent = 'ON (sending...)';
+                    relayStateEl.className = 'card-value relay-on';
+                } else if (command === 'off') {
+                    relayStateEl.textContent = 'OFF (sending...)';
+                    relayStateEl.className = 'card-value relay-off';
+                } else {
+                    relayStateEl.textContent = 'AUTO MODE';
+                    relayStateEl.className = 'card-value';
+                }
+                
+                // Kirim perintah ke backend
+                const response = await fetch(`${API_BASE_URL}/api/relay/command`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ command })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    console.log(`✅ Perintah ${command} berhasil dikirim`);
+                    
+                    // Update tampilan sukses
+                    showSuccessNotification(`Relay ${command.toUpperCase()} berhasil dikirim!`);
+                    
+                    // Refresh data setelah 300ms untuk memastikan ESP32 sudah terima
+                    setTimeout(() => {
+                        fetchLatestData();
+                    }, 300);
+                } else {
+                    showError(`Gagal: ${result.message}`);
+                    // Rollback tampilan jika gagal
+                    fetchLatestData();
+                }
+            } catch (error) {
+                console.error('Error sending command:', error);
+                showError('Gagal mengirim perintah: ' + error.message);
+                // Rollback tampilan jika error
+                fetchLatestData();
+            } finally {
+                // Enable kembali tombol setelah 500ms
+                setTimeout(() => {
+                    const buttons = document.querySelectorAll('.button-group button');
+                    buttons.forEach(btn => {
+                        btn.disabled = false;
+                        btn.style.opacity = '1';
+                        btn.style.cursor = 'pointer';
+                    });
+                }, 500);
+            }
+        }
+        
+        // Fungsi untuk menampilkan notifikasi sukses
+        function showSuccessNotification(message) {
+            // Buat elemen notifikasi
+            const notification = document.createElement('div');
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                background-color: #10b981;
+                color: white;
+                padding: 15px 25px;
+                border-radius: 10px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+                z-index: 9999;
+                font-weight: bold;
+                animation: slideIn 0.3s ease-out;
+            `;
+            notification.textContent = '✅ ' + message;
+            
+            // Tambahkan ke body
+            document.body.appendChild(notification);
+            
+            // Hapus setelah 2 detik
+            setTimeout(() => {
+                notification.style.animation = 'slideOut 0.3s ease-out';
+                setTimeout(() => {
+                    document.body.removeChild(notification);
+                }, 300);
+            }, 2000);
+        }
+
+        // Fungsi untuk menampilkan error
+        function showError(message) {
+            const errorEl = document.getElementById('errorMessage');
+            errorEl.textContent = '⚠️ ' + message;
+            errorEl.style.display = 'block';
+        }
+
+        // Inisialisasi: Ambil data pertama kali
+        fetchLatestData();
+        fetchHistory();
+
+        // Auto-refresh setiap 2 detik untuk responsiveness lebih baik
+        updateInterval = setInterval(() => {
+            fetchLatestData();
+            fetchHistory();
+        }, 2000);
+
+        // Cleanup saat halaman ditutup
+        window.addEventListener('beforeunload', () => {
+            clearInterval(updateInterval);
+        });
+    </script>
+</body>
+</html>
